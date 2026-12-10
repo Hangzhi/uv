@@ -8,9 +8,9 @@ use uv_client::MetadataFormat;
 use uv_configuration::BuildOptions;
 use uv_distribution::{DistributionDatabase, Reporter};
 use uv_distribution_types::{
-    BuiltDist, Dist, File, IndexCapabilities, IndexLocations, IndexMetadata, IndexMetadataRef,
-    IndexUrl, InstalledDist, MinimumLibcVersion, RequestedDist, RequiresPython,
-    VariantsJsonContent,
+    BuiltDist, Dist, IndexCapabilities, IndexLocations, IndexMetadata, IndexMetadataRef, IndexUrl,
+    InstalledDist, MinimumLibcVersion, RequestedDist, RequiresPython, VariantsJsonContent,
+    VerbatimFile,
 };
 use uv_normalize::PackageName;
 use uv_platform_tags::Tags;
@@ -85,7 +85,7 @@ pub trait ResolverProvider {
     fn fetch_variants_json<'io>(
         &'io self,
         package_name: &'io PackageName,
-        file: &'io File,
+        file: &'io VerbatimFile,
         index: &'io IndexUrl,
     ) -> impl Future<Output = Result<VariantsJsonResponse, uv_client::Error>> + 'io;
 
@@ -167,7 +167,11 @@ impl<'a, Context: BuildContext> DefaultResolverProvider<'a, Context> {
     ) -> Result<MetadataUnavailable, uv_client::Error> {
         if let uv_client::ErrorKind::WrappedReqwestError(_, http) = error.kind()
             && let Some(status) = http.status()
-            && index.is_some_and(|index| self.index_locations.ignores_error_code_for(index, status))
+            && index.is_some_and(|index| {
+                self.index_locations
+                    .request_policy(index)
+                    .ignores_error_code(status)
+            })
         {
             return Ok(MetadataUnavailable::Network(status));
         }
@@ -179,6 +183,11 @@ impl<'a, Context: BuildContext> DefaultResolverProvider<'a, Context> {
 pub(super) fn classify_metadata_error(
     error: uv_client::Error,
 ) -> Result<MetadataUnavailable, uv_client::Error> {
+    // A failed transfer does not establish that the candidate is unusable.
+    if !error.is_user_failure() {
+        return Err(error);
+    }
+
     let retries = error.retries();
     let duration = error.duration();
     match error.into_kind() {
@@ -253,7 +262,7 @@ impl<Context: BuildContext> ResolverProvider for DefaultResolverProvider<'_, Con
                             MetadataFormat::Simple(metadata) => VersionMap::from_simple_metadata(
                                 metadata,
                                 package_name,
-                                index.clone(),
+                                self.fetcher.client().index_locations().route_for(index),
                                 self.tags.clone(),
                                 self.requires_python.clone(),
                                 self.allowed_yanks.clone(),
@@ -308,7 +317,7 @@ impl<Context: BuildContext> ResolverProvider for DefaultResolverProvider<'_, Con
     async fn get_or_build_wheel_metadata<'io>(&'io self, dist: &'io Dist) -> WheelMetadataResult {
         match self
             .fetcher
-            .get_or_build_wheel_metadata(dist, self.hasher.metadata_policy(dist))
+            .get_or_build_wheel_metadata(dist, self.hasher.hash_options_for_metadata(dist))
             .await
         {
             Ok(metadata) => Ok(MetadataResponse::Found(metadata)),
@@ -355,7 +364,7 @@ impl<Context: BuildContext> ResolverProvider for DefaultResolverProvider<'_, Con
         wheel: &BuiltDist,
     ) -> Result<Option<VariantsJsonContent>, uv_distribution::Error> {
         self.fetcher
-            .get_wheel_variant_metadata(wheel, self.hasher.archive_policy(wheel))
+            .get_wheel_variant_metadata(wheel, self.hasher.hash_options_for_metadata(wheel))
             .await
     }
 
@@ -376,7 +385,7 @@ impl<Context: BuildContext> ResolverProvider for DefaultResolverProvider<'_, Con
     async fn fetch_variants_json<'io>(
         &'io self,
         package_name: &'io PackageName,
-        file: &'io File,
+        file: &'io VerbatimFile,
         index: &'io IndexUrl,
     ) -> Result<VariantsJsonResponse, uv_client::Error> {
         match self

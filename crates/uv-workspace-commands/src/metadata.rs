@@ -186,7 +186,7 @@ pub async fn metadata(
             .await
             {
                 Ok(lock) => lock.into_lock(),
-                Err(err @ LockError::LockMismatch(..)) => return Err(UvError::user(err).into()),
+                Err(err @ LockError::LockMismatch { .. }) => return Err(UvError::user(err).into()),
                 Err(err) => return Err(UvError::from(err).into()),
             };
             &resolved_lock
@@ -348,7 +348,7 @@ fn metadata_for_target(
 
 fn print_metadata(export: &Metadata, printer: Printer) -> Result<ExitStatus> {
     if printer.stdout_important() == Stdout::Enabled {
-        let mut stdout = BufWriter::new(anstream::stdout().lock());
+        let mut stdout = BufWriter::new(std::io::stdout().lock());
         export.write_json(&mut stdout)?;
         writeln!(stdout)?;
         stdout.flush()?;

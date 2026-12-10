@@ -636,6 +636,48 @@ fn tool_run_from_install_constraints() {
     ");
 }
 
+/// A migrated `index-url` must match the tool receipt even when the upstream has a name.
+#[test]
+fn tool_run_reuses_migrated_proxy_default() -> Result<()> {
+    let context = uv_test::test_context!("3.12")
+        .with_tool_dirs()
+        .with_env(EnvVars::UV_PREVIEW_FEATURES, "proxy-index")
+        .with_env(EnvVars::UV_DEFAULT_INDEX_IS_PROXY, "1")
+        .with_env(EnvVars::UV_CONFIG_FILE, "uv.toml");
+    context.temp_dir.child("uv.toml").write_str(indoc! {r#"
+        index-url = "https://mirror.example.com/simple/"
+
+        [[index]]
+        name = "pypi"
+        url = "https://pypi.org/simple/"
+        default = true
+
+        [[proxy-index]]
+        url = "https://mirror.example.com/simple/"
+        proxy-for = "pypi"
+        artifact-base-url = "https://mirror.example.com/files/"
+    "#})?;
+
+    let wheel = context
+        .workspace_root
+        .join("test/links/simple_launcher-0.1.0-py3-none-any.whl");
+    context
+        .tool_install()
+        .arg("--offline")
+        .arg(wheel)
+        .assert()
+        .success();
+
+    // With no cache or network, the command can only succeed by reusing the installed tool.
+    uv_snapshot!(context.filters(), context.tool_run()
+        .args(["--offline", "--no-cache", "simple_launcher"]), @"
+    exit_code: 0 (success)
+    ----- stdout -----
+    Hi from the simple launcher!
+    ");
+    Ok(())
+}
+
 /// Concurrent runs of the same tool should build and use a single cached environment.
 #[tokio::test]
 async fn tool_run_concurrent_cache_miss() -> Result<()> {
@@ -1144,12 +1186,12 @@ fn tool_run_git_lfs() {
     Installed [N] packages in [TIME]
      + test-lfs-repo==0.1.0 (from git+https://github.com/astral-sh/test-lfs-repo@e282f5be233e3f1d44934164895a043fc534b8aa)
     Traceback (most recent call last):
-      File "[CACHE_DIR]/archive-v0/[HASH]/bin/test-lfs-repo-assets", line 12, in <module>
+      File "[CACHE_DIR]/archive-[VERSION]/[HASH]/bin/test-lfs-repo-assets", line 12, in <module>
         sys.exit(main_lfs())
                  ~~~~~~~~^^
-      File "[CACHE_DIR]/archive-v0/[HASH]/[PYTHON-LIB]/site-packages/test_lfs_repo/__init__.py", line 5, in main_lfs
+      File "[CACHE_DIR]/archive-[VERSION]/[HASH]/[PYTHON-LIB]/site-packages/test_lfs_repo/__init__.py", line 5, in main_lfs
         from .lfs_module import LFS_TEST
-      File "[CACHE_DIR]/archive-v0/[HASH]/[PYTHON-LIB]/site-packages/test_lfs_repo/lfs_module.py", line 1
+      File "[CACHE_DIR]/archive-[VERSION]/[HASH]/[PYTHON-LIB]/site-packages/test_lfs_repo/lfs_module.py", line 1
         version https://git-lfs.github.com/spec/v1
                 ^^^^^
     SyntaxError: invalid syntax
@@ -1169,12 +1211,12 @@ fn tool_run_git_lfs() {
     Traceback (most recent call last):
       File "<frozen runpy>", line 198, in _run_module_as_main
       File "<frozen runpy>", line 88, in _run_code
-      File "[CACHE_DIR]/archive-v0/[HASH]/Scripts/test-lfs-repo-assets/__main__.py", line 10, in <module>
+      File "[CACHE_DIR]/archive-[VERSION]/[HASH]/Scripts/test-lfs-repo-assets/__main__.py", line 10, in <module>
         sys.exit(main_lfs())
                  ~~~~~~~~^^
-      File "[CACHE_DIR]/archive-v0/[HASH]/[PYTHON-LIB]/site-packages/test_lfs_repo/__init__.py", line 5, in main_lfs
+      File "[CACHE_DIR]/archive-[VERSION]/[HASH]/[PYTHON-LIB]/site-packages/test_lfs_repo/__init__.py", line 5, in main_lfs
         from .lfs_module import LFS_TEST
-      File "[CACHE_DIR]/archive-v0/[HASH]/[PYTHON-LIB]/site-packages/test_lfs_repo/lfs_module.py", line 1
+      File "[CACHE_DIR]/archive-[VERSION]/[HASH]/[PYTHON-LIB]/site-packages/test_lfs_repo/lfs_module.py", line 1
         version https://git-lfs.github.com/spec/v1
                 ^^^^^
     SyntaxError: invalid syntax
@@ -2937,7 +2979,7 @@ fn tool_run_with_url_ending_in_py() {
     ----- stderr -----
     error: Failed to resolve `--with` requirement
       cause: Git operation failed
-      cause: failed to fetch into: [CACHE_DIR]/git-v1/db/efbd3507bcbea33c
+      cause: failed to fetch into: [CACHE_DIR]/git-[VERSION]/db/efbd3507bcbea33c
       cause: Remote Git fetches are not allowed because network connectivity is disabled (i.e., with `--offline`)
     ");
 
@@ -2949,7 +2991,7 @@ fn tool_run_with_url_ending_in_py() {
     error: Failed to resolve tool requirement
       cause: Failed to download and build `easyeda2kicad @ git+https://github.com/uPesy/easyeda2kicad.py`
       cause: Git operation failed
-      cause: failed to fetch into: [CACHE_DIR]/git-v1/db/efbd3507bcbea33c
+      cause: failed to fetch into: [CACHE_DIR]/git-[VERSION]/db/efbd3507bcbea33c
       cause: Remote Git fetches are not allowed because network connectivity is disabled (i.e., with `--offline`)
     ");
 }
@@ -2969,7 +3011,7 @@ fn tool_run_with_from_url_ending_in_py() {
     ----- stderr -----
     error: Failed to resolve `--with` requirement
       cause: Git operation failed
-      cause: failed to fetch into: [CACHE_DIR]/git-v1/db/efbd3507bcbea33c
+      cause: failed to fetch into: [CACHE_DIR]/git-[VERSION]/db/efbd3507bcbea33c
       cause: Remote Git fetches are not allowed because network connectivity is disabled (i.e., with `--offline`)
     ");
 
@@ -2983,7 +3025,7 @@ fn tool_run_with_from_url_ending_in_py() {
     error: Failed to resolve tool requirement
       cause: Failed to download and build `easyeda2kicad @ git+https://github.com/uPesy/easyeda2kicad.py`
       cause: Git operation failed
-      cause: failed to fetch into: [CACHE_DIR]/git-v1/db/efbd3507bcbea33c
+      cause: failed to fetch into: [CACHE_DIR]/git-[VERSION]/db/efbd3507bcbea33c
       cause: Remote Git fetches are not allowed because network connectivity is disabled (i.e., with `--offline`)
     ");
 }

@@ -33,6 +33,7 @@ use uv_cache::{Cache, Refresh};
 use uv_client::{
     BaseClient, ClientBuildError, DEFAULT_MAX_REDIRECTS, MetadataFormat, OwnedArchive,
     ProblemDetails, RegistryClientBuilder, RequestBuilder, RetryParsingError, RetryState,
+    is_media_type,
 };
 use uv_configuration::{KeyringProviderType, TrustedPublishing};
 use uv_distribution_filename::{DistFilename, SourceDistExtension, SourceDistFilename};
@@ -119,6 +120,58 @@ pub enum PublishPrepareError {
     TokioTarRead(String, #[source] io::Error),
     #[error("Invalid PEP 740 attestation (not JSON): {0}")]
     InvalidAttestation(PathBuf, #[source] serde_json::Error),
+}
+
+impl PublishPrepareError {
+    /// Whether preparation failed because the distribution or its attestation is invalid.
+    pub fn is_validation_failure(&self) -> bool {
+        match self {
+            Self::Metadata23(_)
+            | Self::InvalidExtension(_)
+            | Self::MissingPkgInfo
+            | Self::MultiplePkgInfo(_)
+            | Self::InvalidAttestation(..) => true,
+            Self::Metadata(uv_metadata::Error::Io(err))
+            | Self::TokioTar(err)
+            | Self::TokioTarRead(_, err) => is_archive_validation_failure(err),
+            Self::Metadata(err) => is_archive_validation_failure(err),
+            Self::Decode(err) | Self::Read(_, err) => is_archive_validation_failure(err),
+            Self::Io(err) => err.kind() == io::ErrorKind::InvalidData,
+            Self::InvalidHeaderValue(_) => false,
+        }
+    }
+}
+
+/// Archive decoders can wrap both malformed input and failures reading from disk.
+fn is_archive_validation_failure(mut error: &(dyn std::error::Error + 'static)) -> bool {
+    loop {
+        if let Some(err) = error.downcast_ref::<io::Error>() {
+            // `Take::seek` returns a bare `InvalidInput` for out-of-bounds offsets.
+            // A seek error from `fs_err::File` carries the underlying filesystem error.
+            if err.kind() == io::ErrorKind::InvalidInput {
+                return err.raw_os_error().is_none() && err.get_ref().is_none();
+            }
+            // The tar and DEFLATE decoders also use `Other` for malformed data.
+            if err.raw_os_error().is_some()
+                || !matches!(
+                    err.kind(),
+                    io::ErrorKind::InvalidData
+                        | io::ErrorKind::UnexpectedEof
+                        | io::ErrorKind::Other
+                )
+            {
+                return false;
+            }
+            if let Some(inner) = err.get_ref() {
+                error = inner;
+                continue;
+            }
+        }
+        let Some(source) = error.source() else {
+            return true;
+        };
+        error = source;
+    }
 }
 
 /// Failure in or after (HTTP) transport for a specific file.
@@ -271,9 +324,19 @@ impl PreparedDistribution {
         reporter.on_validation_start(&self.filename, size)?;
 
         let metadata: Result<_, PublishPrepareError> = async {
+            let [sha256, blake2b] = hash_file(
+                &self.file,
+                &self.filename,
+                [
+                    Hasher::from(HashAlgorithm::Sha256),
+                    Hasher::from(HashAlgorithm::Blake2b256),
+                ],
+                reporter,
+            )
+            .await?;
+            let metadata = metadata(&self.file, &self.filename, tar_backend).await?;
             let form_metadata =
-                FormMetadata::read_from_file(&self.file, &self.filename, reporter, tar_backend)
-                    .await?;
+                FormMetadata::from_metadata(metadata, &self.filename, &sha256, &blake2b);
             let mut attestations = Vec::with_capacity(self.attestations.len());
             for attestation_path in &self.attestations {
                 let contents = fs_err::tokio::read_to_string(attestation_path).await?;
@@ -403,7 +466,8 @@ impl PublishSendError {
     ///       instead. See https://test.pypi.org/help/#apitoken and https://test.pypi.org/help/#trusted-publishers
     /// ```
     fn extract_error_message(body: String, content_type: Option<&str>) -> String {
-        if content_type == Some("application/json") {
+        if content_type.is_some_and(|content_type| is_media_type(content_type, "application/json"))
+        {
             #[derive(Deserialize)]
             struct ErrorBody {
                 code: String,
@@ -1146,7 +1210,10 @@ async fn metadata(
             let file = file.to_path_buf();
             let wheel = wheel.clone();
             return tokio::task::spawn_blocking(move || {
-                let reader = io::BufReader::new(fs_err::File::open(file)?);
+                let file = fs_err::File::open(file)?;
+                let size = file.metadata()?.len();
+                // Reject invalid ZIP offsets before seeking on the underlying file.
+                let reader = io::BufReader::new(file).take(size);
                 let contents = read_archive_metadata(&wheel, reader)?;
                 Ok(Metadata23::parse(&contents)?)
             })
@@ -1161,36 +1228,6 @@ async fn metadata(
 struct FormMetadata(Vec<(&'static str, String)>);
 
 impl FormMetadata {
-    /// Collect the non-file fields for the multipart request from the package METADATA.
-    ///
-    /// Reference implementation: <https://github.com/pypi/warehouse/blob/d2c36d992cf9168e0518201d998b2707a3ef1e72/warehouse/forklift/legacy.py#L1376-L1430>
-    async fn read_from_file(
-        file: &Path,
-        filename: &DistFilename,
-        reporter: Arc<impl Reporter>,
-        tar_backend: TarBackend,
-    ) -> Result<Self, PublishPrepareError> {
-        let [sha256_hash, blake2b_hash] = hash_file(
-            file,
-            filename,
-            [
-                Hasher::from(HashAlgorithm::Sha256),
-                Hasher::from(HashAlgorithm::Blake2b256),
-            ],
-            reporter,
-        )
-        .await?;
-
-        let metadata = metadata(file, filename, tar_backend).await?;
-
-        Ok(Self::from_metadata(
-            metadata,
-            filename,
-            &sha256_hash,
-            &blake2b_hash,
-        ))
-    }
-
     fn from_metadata(
         metadata: Metadata23,
         filename: &DistFilename,
@@ -1442,7 +1479,9 @@ impl PublishSession<'_> {
         }
 
         // Try to parse as RFC 9457 Problem Details.
-        if content_type.as_deref() == Some(ProblemDetails::CONTENT_TYPE)
+        if content_type
+            .as_deref()
+            .is_some_and(|content_type| is_media_type(content_type, ProblemDetails::CONTENT_TYPE))
             && let Some(problem) = ProblemDetails::try_from_response_body(upload_error.as_bytes())
             && let Some(description) = problem.description()
         {
@@ -1476,10 +1515,12 @@ mod tests {
     use reqwest::StatusCode;
     use tar_codec::{ArchiveBuilder as _, EntryMetadata, TarEncoder};
     use tempfile::NamedTempFile;
+    use test_case::test_case;
     use tokio::io::AsyncWriteExt as _;
     use uv_auth::{Credentials, CredentialsPrompt, CredentialsPromptError};
     use uv_client::{AuthIntegration, BaseClient, BaseClientBuilder, RedirectPolicy};
     use uv_distribution_filename::DistFilename;
+    use uv_metadata::read_archive_metadata;
     use uv_pypi_types::{HashDigest, Metadata23};
     use uv_redacted::SafeUrl;
     use uv_static::TarBackend;
@@ -1495,8 +1536,6 @@ mod tests {
 
     struct DummyReporter;
 
-    const TAR_BACKENDS: [TarBackend; 2] = [TarBackend::TarCodec, TarBackend::TokioTar];
-
     impl Reporter for DummyReporter {
         fn on_progress(&self, _name: &str, _id: usize) {}
         fn on_upload_start(&self, _name: &str, _size: Option<u64>) -> usize {
@@ -1509,6 +1548,40 @@ mod tests {
         }
         fn on_hash_progress(&self, _id: usize, _inc: u64) {}
         fn on_hash_complete(&self, _id: usize) {}
+    }
+
+    /// A write-only file makes the ZIP reader wrap a filesystem error during metadata discovery.
+    #[test]
+    fn wheel_metadata_read_error() -> Result<(), Box<dyn std::error::Error>> {
+        let file = NamedTempFile::new()?;
+        file.as_file().set_len(64)?;
+        let write_only = fs_err::OpenOptions::new().write(true).open(file.path())?;
+        let filename = "example-1.0-py3-none-any.whl".parse()?;
+        let err = read_archive_metadata(&filename, io::BufReader::new(write_only))
+            .expect_err("reading a write-only file should fail");
+        assert!(!PublishPrepareError::from(err).is_validation_failure());
+        Ok(())
+    }
+
+    /// A corrupt ZIP64 locator can request a seek beyond the filesystem's offset range.
+    #[tokio::test]
+    async fn wheel_invalid_zip64_offset() -> io::Result<()> {
+        // A 20-byte ZIP64 locator followed by a 22-byte end-of-central-directory record.
+        let mut archive = [0u8; 42];
+        archive[..4].copy_from_slice(b"PK\x06\x07");
+        archive[8..16].copy_from_slice(&u64::MAX.to_le_bytes());
+        archive[16..20].copy_from_slice(&1u32.to_le_bytes());
+        archive[20..24].copy_from_slice(b"PK\x05\x06");
+
+        let file = NamedTempFile::new()?;
+        fs_err::write(file.path(), archive)?;
+        let filename =
+            DistFilename::try_from_normalized_filename("example-1.0-py3-none-any.whl").unwrap();
+        let err = super::metadata(file.path(), &filename, TarBackend::default())
+            .await
+            .expect_err("the ZIP64 offset is outside the archive");
+        assert!(err.is_validation_failure(), "{err:?}");
+        Ok(())
     }
 
     async fn source_dist(entries: &[(&str, &[u8])]) -> NamedTempFile {
@@ -1533,8 +1606,10 @@ mod tests {
         file
     }
 
+    #[test_case(TarBackend::TarCodec; "tar codec")]
+    #[test_case(TarBackend::TokioTar; "tokio tar")]
     #[tokio::test]
-    async fn source_dist_pkg_info_reads_single_top_level_file() {
+    async fn source_dist_pkg_info_reads_single_top_level_file(backend: TarBackend) {
         let expected = b"Metadata-Version: 2.3\nName: example\nVersion: 1.0\n";
         let file = source_dist(&[
             ("example-1.0/nested/PKG-INFO", b"ignored"),
@@ -1543,43 +1618,41 @@ mod tests {
         ])
         .await;
 
-        for backend in TAR_BACKENDS {
-            assert_eq!(
-                source_dist_pkg_info(file.path(), backend)
-                    .await
-                    .expect("top-level PKG-INFO should be read"),
-                expected
-            );
-        }
+        assert_eq!(
+            source_dist_pkg_info(file.path(), backend)
+                .await
+                .expect("top-level PKG-INFO should be read"),
+            expected
+        );
     }
 
+    #[test_case(TarBackend::TarCodec; "tar codec")]
+    #[test_case(TarBackend::TokioTar; "tokio tar")]
     #[tokio::test]
-    async fn source_dist_pkg_info_requires_a_file() {
+    async fn source_dist_pkg_info_requires_a_file(backend: TarBackend) {
         let file = source_dist(&[("example-1.0/nested/PKG-INFO", b"ignored")]).await;
 
-        for backend in TAR_BACKENDS {
-            assert_matches!(
-                source_dist_pkg_info(file.path(), backend).await,
-                Err(PublishPrepareError::MissingPkgInfo)
-            );
-        }
+        assert_matches!(
+            source_dist_pkg_info(file.path(), backend).await,
+            Err(PublishPrepareError::MissingPkgInfo)
+        );
     }
 
+    #[test_case(TarBackend::TarCodec; "tar codec")]
+    #[test_case(TarBackend::TokioTar; "tokio tar")]
     #[tokio::test]
-    async fn source_dist_pkg_info_rejects_duplicates() {
+    async fn source_dist_pkg_info_rejects_duplicates(backend: TarBackend) {
         let file = source_dist(&[
             ("example-1.0/PKG-INFO", b"first"),
             ("other-1.0/PKG-INFO", b"second"),
         ])
         .await;
 
-        for backend in TAR_BACKENDS {
-            assert_matches!(
-                source_dist_pkg_info(file.path(), backend).await,
-                Err(PublishPrepareError::MultiplePkgInfo(paths))
-                    if paths == ["example-1.0/PKG-INFO", "other-1.0/PKG-INFO"]
-            );
-        }
+        assert_matches!(
+            source_dist_pkg_info(file.path(), backend).await,
+            Err(PublishPrepareError::MultiplePkgInfo(paths))
+                if paths == ["example-1.0/PKG-INFO", "other-1.0/PKG-INFO"]
+        );
     }
 
     fn test_session(registry: SafeUrl, client: &BaseClient) -> PublishSession<'_> {

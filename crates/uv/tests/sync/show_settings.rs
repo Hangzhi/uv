@@ -2,10 +2,11 @@ use std::process::Command;
 
 use assert_cmd::assert::OutputAssertExt;
 use assert_fs::prelude::*;
+use test_case::test_case;
 use uv_redacted::SafeUrl;
 use uv_static::EnvVars;
 
-use uv_test::{TestContext, capture_uv_snapshot, diff_uv_snapshot, uv_snapshot};
+use uv_test::{TestContext, capture_uv_snapshot, diff_uv_snapshot, get_bin, uv_snapshot};
 
 /// Add shared arguments to a command.
 ///
@@ -250,7 +251,7 @@ fn pip_compile_baseline() {
             ),
         ),
         settings: PipSettings {
-            index_locations: IndexLocations {
+            index_options: IndexLocations {
                 indexes: [],
                 flat_index: [],
                 no_index: false,
@@ -522,6 +523,7 @@ fn publish_resolved_settings() -> anyhow::Result<()> {
                             force_relative: false,
                         },
                     ),
+                    artifact_base_url: None,
                     explicit: false,
                     default: false,
                     origin: Some(
@@ -648,7 +650,7 @@ fn pip_install_baseline() {
             ),
         ),
         settings: PipSettings {
-            index_locations: IndexLocations {
+            index_options: IndexLocations {
                 indexes: [],
                 flat_index: [],
                 no_index: false,
@@ -1115,6 +1117,7 @@ fn tool_install_baseline() {
         options: ResolverInstallerOptions {
             indexes: IndexOptions {
                 index: None,
+                proxy_index: None,
                 index_url: None,
                 extra_index_url: None,
                 no_index: None,
@@ -1254,7 +1257,7 @@ fn resolve_uv_toml() -> anyhow::Result<()> {
     ...
          ),
          settings: PipSettings {
-             index_locations: IndexLocations {
+             index_options: IndexLocations {
     -            indexes: [],
     +            indexes: [
     +                Index {
@@ -1283,6 +1286,7 @@ fn resolve_uv_toml() -> anyhow::Result<()> {
     +                            force_relative: false,
     +                        },
     +                    ),
+    +                    artifact_base_url: None,
     +                    explicit: false,
     +                    default: true,
     +                    origin: Some(
@@ -1410,7 +1414,7 @@ fn resolve_pyproject_toml() -> anyhow::Result<()> {
     ...
          ),
          settings: PipSettings {
-             index_locations: IndexLocations {
+             index_options: IndexLocations {
     -            indexes: [],
     +            indexes: [
     +                Index {
@@ -1439,6 +1443,7 @@ fn resolve_pyproject_toml() -> anyhow::Result<()> {
     +                            force_relative: false,
     +                        },
     +                    ),
+    +                    artifact_base_url: None,
     +                    explicit: false,
     +                    default: true,
     +                    origin: Some(
@@ -1506,7 +1511,7 @@ fn resolve_pyproject_toml() -> anyhow::Result<()> {
         .arg("--show-settings")
         .arg("requirements.in"), @"
     ...
-                         ),
+                         artifact_base_url: None,
                          explicit: false,
                          default: true,
     -                    origin: Some(
@@ -1571,7 +1576,7 @@ fn resolve_index_url() -> anyhow::Result<()> {
     ...
          ),
          settings: PipSettings {
-             index_locations: IndexLocations {
+             index_options: IndexLocations {
     -            indexes: [],
     +            indexes: [
     +                Index {
@@ -1600,6 +1605,7 @@ fn resolve_index_url() -> anyhow::Result<()> {
     +                            force_relative: false,
     +                        },
     +                    ),
+    +                    artifact_base_url: None,
     +                    explicit: false,
     +                    default: false,
     +                    origin: None,
@@ -1638,6 +1644,7 @@ fn resolve_index_url() -> anyhow::Result<()> {
     +                            force_relative: false,
     +                        },
     +                    ),
+    +                    artifact_base_url: None,
     +                    explicit: false,
     +                    default: true,
     +                    origin: None,
@@ -1694,6 +1701,7 @@ fn resolve_index_url() -> anyhow::Result<()> {
     +                            force_relative: false,
     +                        },
     +                    ),
+    +                    artifact_base_url: None,
     +                    explicit: false,
     +                    default: false,
     +                    origin: Some(
@@ -1756,7 +1764,7 @@ fn resolve_find_links() -> anyhow::Result<()> {
         .arg("requirements.in"), @r#"
     ...
          settings: PipSettings {
-             index_locations: IndexLocations {
+             index_options: IndexLocations {
                  indexes: [],
     -            flat_index: [],
     -            no_index: false,
@@ -1787,6 +1795,7 @@ fn resolve_find_links() -> anyhow::Result<()> {
     +                            force_relative: false,
     +                        },
     +                    ),
+    +                    artifact_base_url: None,
     +                    explicit: false,
     +                    default: false,
     +                    origin: None,
@@ -1882,7 +1891,7 @@ fn resolve_top_level() -> anyhow::Result<()> {
     ...
          ),
          settings: PipSettings {
-             index_locations: IndexLocations {
+             index_options: IndexLocations {
     -            indexes: [],
     +            indexes: [
     +                Index {
@@ -1911,6 +1920,7 @@ fn resolve_top_level() -> anyhow::Result<()> {
     +                            force_relative: false,
     +                        },
     +                    ),
+    +                    artifact_base_url: None,
     +                    explicit: false,
     +                    default: false,
     +                    origin: None,
@@ -1949,6 +1959,7 @@ fn resolve_top_level() -> anyhow::Result<()> {
     +                            force_relative: false,
     +                        },
     +                    ),
+    +                    artifact_base_url: None,
     +                    explicit: false,
     +                    default: false,
     +                    origin: None,
@@ -2333,7 +2344,7 @@ fn resolve_both() -> anyhow::Result<()> {
     ...
          ),
          settings: PipSettings {
-             index_locations: IndexLocations {
+             index_options: IndexLocations {
     -            indexes: [],
     +            indexes: [
     +                Index {
@@ -2362,6 +2373,7 @@ fn resolve_both() -> anyhow::Result<()> {
     +                            force_relative: false,
     +                        },
     +                    ),
+    +                    artifact_base_url: None,
     +                    explicit: false,
     +                    default: true,
     +                    origin: Some(
@@ -2450,10 +2462,8 @@ fn resolve_both_special_fields() -> anyhow::Result<()> {
         version = "0.0.0"
 
         [dependency-groups]
+        dev = ["pytest"]
         mygroup = ["iniconfig"]
-
-        [tool.uv]
-        dev-dependencies = ["pytest"]
 
         [tool.uv.dependency-groups]
         mygroup = {requires-python = ">=3.12"}
@@ -2462,14 +2472,13 @@ fn resolve_both_special_fields() -> anyhow::Result<()> {
     let requirements_in = context.temp_dir.child("requirements.in");
     requirements_in.write_str("anyio>3.0.0")?;
 
-    // Resolution should succeed, but warn that the `pip` section in `pyproject.toml` is ignored.
     diff_uv_snapshot!(context.filters(), &baseline, add_shared_args(context.pip_compile())
         .arg("--show-settings")
         .arg("requirements.in"), @r#"
     ...
          ),
          settings: PipSettings {
-             index_locations: IndexLocations {
+             index_options: IndexLocations {
     -            indexes: [],
     +            indexes: [
     +                Index {
@@ -2498,6 +2507,7 @@ fn resolve_both_special_fields() -> anyhow::Result<()> {
     +                            force_relative: false,
     +                        },
     +                    ),
+    +                    artifact_base_url: None,
     +                    explicit: false,
     +                    default: true,
     +                    origin: Some(
@@ -2534,13 +2544,6 @@ fn resolve_both_special_fields() -> anyhow::Result<()> {
              config_setting: ConfigSettings(
                  {},
              ),
-    ...
-             reinstall: None,
-         },
-     }
-    +
-    +----- stderr -----
-    +warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     ...
     "#
     );
@@ -2775,6 +2778,81 @@ fn valid_conflicts() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Unknown settings must not discard other settings from the same project.
+#[test]
+fn unknown_pyproject_setting() -> anyhow::Result<()> {
+    let context = uv_test::test_context_with_versions!(&[]);
+    context
+        .temp_dir
+        .child("pyproject.toml")
+        .write_str(indoc::indoc! {r#"
+            [tool.ruff]
+            line-length = 100
+
+            [tool.uv]
+            unknown = "field"
+            "unknown.field" = true
+            cache-dir = "configured-cache"
+            package = false
+        "#})?;
+
+    // The usual test command passes `--cache-dir`, which takes precedence over the file.
+    uv_snapshot!(context.filters(), context.external_command(get_bin!())
+        .args(["cache", "dir"]), @r#"
+    exit_code: 0 (success)
+    ----- stdout -----
+    configured-cache
+
+    ----- stderr -----
+    warning: Ignoring unknown setting `tool.uv.unknown` in `pyproject.toml`
+    warning: Ignoring unknown setting `tool.uv."unknown.field"` in `pyproject.toml`
+    "#);
+
+    Ok(())
+}
+
+/// Distinguish a literal dotted key from the supported nested key of the same spelling.
+#[test]
+fn unknown_uv_toml_settings() -> anyhow::Result<()> {
+    let context = uv_test::test_context_with_versions!(&[]);
+    context
+        .temp_dir
+        .child("uv.toml")
+        .write_str(indoc::indoc! {r#"
+            cache-dir = "configured-cache"
+            "pip.index-url" = "https://example.com/simple"
+
+            [audit]
+            unknown = true
+
+            [future]
+            nested = { enabled = true }
+
+            [pip]
+            index-url = "https://example.org/simple"
+            unknown = true
+            "unknown\"\\.field\u202E" = true
+        "#})?;
+
+    // The standard filters rewrite backslashes as path separators.
+    let filters: &[(&str, &str)] = &[];
+    uv_snapshot!(filters, context.external_command(get_bin!())
+        .args(["cache", "dir"]), @r#"
+    exit_code: 0 (success)
+    ----- stdout -----
+    configured-cache
+
+    ----- stderr -----
+    warning: Ignoring unknown setting `"pip.index-url"` in `uv.toml`
+    warning: Ignoring unknown setting `audit.unknown` in `uv.toml`
+    warning: Ignoring unknown setting `future` in `uv.toml`
+    warning: Ignoring unknown setting `pip.unknown` in `uv.toml`
+    warning: Ignoring unknown setting `pip."unknown\"\\.field\u202E"` in `uv.toml`
+    "#);
+
+    Ok(())
+}
+
 /// Read from a `--config-file` command line argument.
 #[test]
 #[cfg_attr(
@@ -2817,7 +2895,7 @@ fn resolve_config_file() -> anyhow::Result<()> {
     ...
          ),
          settings: PipSettings {
-             index_locations: IndexLocations {
+             index_options: IndexLocations {
     -            indexes: [],
     +            indexes: [
     +                Index {
@@ -2846,6 +2924,7 @@ fn resolve_config_file() -> anyhow::Result<()> {
     +                            force_relative: false,
     +                        },
     +                    ),
+    +                    artifact_base_url: None,
     +                    explicit: false,
     +                    default: true,
     +                    origin: None,
@@ -2904,12 +2983,7 @@ fn resolve_config_file() -> anyhow::Result<()> {
         .arg("requirements.in"), @"
     exit_code: 2 (failure)
     ----- stderr -----
-    error: Failed to parse: [CACHE_DIR]/uv.toml
-      cause: TOML parse error at line 1, column 2
-               |
-             1 | [project]
-               |  ^^^^^^^
-             unknown field `project`, expected one of `required-version`, `system-certs`, `native-tls`, `offline`, `no-cache`, `cache-dir`, `preview`, `preview-features`, `python-preference`, `python-downloads`, `concurrent-downloads`, `concurrent-builds`, `concurrent-installs`, `index`, `index-url`, `extra-index-url`, `no-index`, `find-links`, `index-strategy`, `keyring-provider`, `http-proxy`, `https-proxy`, `no-proxy`, `allow-insecure-host`, `resolution`, `prerelease`, `prerelease-package`, `fork-strategy`, `dependency-metadata`, `config-settings`, `config-settings-package`, `no-build-isolation`, `require-build-hashes`, `no-build-isolation-package`, `extra-build-dependencies`, `extra-build-variables`, `exclude-newer`, `exclude-newer-package`, `link-mode`, `compile-bytecode`, `no-sources`, `no-sources-package`, `upgrade`, `upgrade-package`, `reinstall`, `reinstall-package`, `no-build`, `no-build-package`, `no-binary`, `no-binary-package`, `torch-backend`, `python-install-mirror`, `pypy-install-mirror`, `graalpy-install-mirror`, `pyodide-install-mirror`, `python-downloads-json-url`, `publish-url`, `trusted-publishing`, `check-url`, `add-bounds`, `audit`, `pip`, `cache-keys`, `override-dependencies`, `exclude-dependencies`, `constraint-dependencies`, `build-constraint-dependencies`, `environments`, `required-environments`, `minimum-libc-version`, `conflicts`, `workspace`, `sources`, `managed`, `package`, `default-groups`, `dependency-groups`, `dev-dependencies`, `build-backend`
+    error: Failed to parse `[CACHE_DIR]/uv.toml`. The `project` field is not allowed in a `uv.toml` file. `project` is only applicable in the context of a project, and should be placed in a `pyproject.toml` file instead.
     "
     );
 
@@ -3303,7 +3377,7 @@ fn index_priority() -> anyhow::Result<()> {
     ...
          ),
          settings: PipSettings {
-             index_locations: IndexLocations {
+             index_options: IndexLocations {
     -            indexes: [],
     +            indexes: [
     +                Index {
@@ -3332,6 +3406,7 @@ fn index_priority() -> anyhow::Result<()> {
     +                            force_relative: false,
     +                        },
     +                    ),
+    +                    artifact_base_url: None,
     +                    explicit: false,
     +                    default: true,
     +                    origin: Some(
@@ -3372,6 +3447,7 @@ fn index_priority() -> anyhow::Result<()> {
     +                            force_relative: false,
     +                        },
     +                    ),
+    +                    artifact_base_url: None,
     +                    explicit: false,
     +                    default: false,
     +                    origin: Some(
@@ -3415,8 +3491,8 @@ fn index_priority() -> anyhow::Result<()> {
         .arg("--default-index")
         .arg("https://cli.pypi.org/simple"), @"
     ...
-                             },
                          ),
+                         artifact_base_url: None,
                          explicit: false,
     -                    default: false,
     +                    default: true,
@@ -3435,8 +3511,8 @@ fn index_priority() -> anyhow::Result<()> {
         .arg("--index")
         .arg("https://cli.pypi.org/simple"), @"
     ...
-                             },
                          ),
+                         artifact_base_url: None,
                          explicit: false,
     -                    default: true,
     +                    default: false,
@@ -3471,8 +3547,8 @@ fn index_priority() -> anyhow::Result<()> {
         .arg("--extra-index-url")
         .arg("https://cli.pypi.org/simple"), @"
     ...
-                             },
                          ),
+                         artifact_base_url: None,
                          explicit: false,
     -                    default: true,
     +                    default: false,
@@ -3486,86 +3562,85 @@ fn index_priority() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Named index arguments must resolve identically to their explicit CLI spellings.
+// Combining `explicit` and `default` lets the CLI role override both settings.
+const EXPLICIT_DEFAULT_INDEX_CONFIG: &str = indoc::indoc! {r#"
+    [[index]]
+    name = "internal"
+    url = "https://example.invalid/simple"
+    explicit = true
+    default = true
+"#};
+
+/// Selecting a name must match spelling out its URL with the same CLI role.
+#[cfg_attr(
+    windows,
+    ignore = "Configuration tests are not yet supported on Windows"
+)]
+#[test_case(TestContext::pip_compile, &["requirements.in"], "--index"; "pip_compile_index")]
+#[test_case(TestContext::pip_compile, &["requirements.in"], "--default-index"; "pip_compile_default_index")]
+#[test_case(TestContext::lock, &[], "--index"; "lock_index")]
+#[test_case(TestContext::lock, &[], "--default-index"; "lock_default_index")]
+#[test_case(TestContext::sync, &[], "--index"; "sync_index")]
+#[test_case(TestContext::sync, &[], "--default-index"; "sync_default_index")]
+#[test_case(TestContext::upgrade, &[], "--index"; "upgrade_index")]
+#[test_case(TestContext::upgrade, &[], "--default-index"; "upgrade_default_index")]
+#[test_case(TestContext::venv, &[], "--index"; "venv_index")]
+#[test_case(TestContext::venv, &[], "--default-index"; "venv_default_index")]
+#[test_case(TestContext::pip_list, &[], "--index"; "pip_list_index")]
+#[test_case(TestContext::pip_list, &[], "--default-index"; "pip_list_default_index")]
+fn index_by_name(
+    new_command: fn(&TestContext) -> Command,
+    command_args: &[&str],
+    argument: &str,
+) -> anyhow::Result<()> {
+    let context = uv_test::test_context!("3.12");
+    context
+        .temp_dir
+        .child("uv.toml")
+        .write_str(EXPLICIT_DEFAULT_INDEX_CONFIG)?;
+
+    let show_settings = || {
+        let mut command = add_shared_args(new_command(&context));
+        command
+            .args(command_args)
+            .arg("--show-settings")
+            .arg("--preview-features")
+            .arg("index-by-name");
+        command
+    };
+
+    let named = capture_uv_snapshot!(
+        context.filters(),
+        show_settings().arg(argument).arg("internal")
+    );
+    let explicit = capture_uv_snapshot!(
+        context.filters(),
+        show_settings()
+            .arg(argument)
+            .arg("internal=https://example.invalid/simple")
+    );
+    assert_eq!(named, explicit);
+
+    Ok(())
+}
+
 #[test]
 #[cfg_attr(
     windows,
     ignore = "Configuration tests are not yet supported on Windows"
 )]
-fn index_by_name() -> anyhow::Result<()> {
+fn index_by_name_preview() -> anyhow::Result<()> {
     let context = uv_test::test_context!("3.12");
-    // `explicit` and `default` are supported together; use both to test overriding behaviour.
     context
         .temp_dir
         .child("uv.toml")
-        .write_str(indoc::indoc! {r#"
-        [[index]]
-        name = "internal"
-        url = "https://example.invalid/simple"
-        explicit = true
-        default = true
-    "#})?;
+        .write_str(EXPLICIT_DEFAULT_INDEX_CONFIG)?;
 
     let show_settings = || {
         let mut command = add_shared_args(context.pip_compile());
         command.arg("requirements.in").arg("--show-settings");
         command
     };
-
-    for argument in ["--index", "--default-index"] {
-        let named = capture_uv_snapshot!(
-            context.filters(),
-            show_settings()
-                .arg(argument)
-                .arg("internal")
-                .arg("--preview-features")
-                .arg("index-by-name")
-        );
-        let explicit = capture_uv_snapshot!(
-            context.filters(),
-            show_settings()
-                .arg(argument)
-                .arg("internal=https://example.invalid/simple")
-                .arg("--preview-features")
-                .arg("index-by-name")
-        );
-
-        // Selecting a name must match spelling out its URL with the same CLI role.
-        assert_eq!(named, explicit, "{argument}");
-    }
-
-    let commands: [fn(&TestContext) -> Command; 5] = [
-        TestContext::lock,
-        TestContext::sync,
-        TestContext::upgrade,
-        TestContext::venv,
-        TestContext::pip_list,
-    ];
-
-    for command in commands {
-        for argument in ["--index", "--default-index"] {
-            let named = capture_uv_snapshot!(
-                context.filters(),
-                add_shared_args(command(&context))
-                    .arg("--show-settings")
-                    .arg(argument)
-                    .arg("internal")
-                    .arg("--preview-features")
-                    .arg("index-by-name")
-            );
-            let explicit = capture_uv_snapshot!(
-                context.filters(),
-                add_shared_args(command(&context))
-                    .arg("--show-settings")
-                    .arg(argument)
-                    .arg("internal=https://example.invalid/simple")
-                    .arg("--preview-features")
-                    .arg("index-by-name")
-            );
-
-            assert_eq!(named, explicit, "{argument}");
-        }
-    }
 
     let explicit = capture_uv_snapshot!(
         context.filters(),
@@ -3734,71 +3809,62 @@ fn index_by_name_from_user_configuration() -> anyhow::Result<()> {
 }
 
 /// Tool commands resolve configured indexes by name.
-#[test]
 #[cfg_attr(
     windows,
     ignore = "Configuration tests are not yet supported on Windows"
 )]
-fn tool_index_by_name() -> anyhow::Result<()> {
+#[test_case(TestContext::tool_run, "--index"; "tool_run_index")]
+#[test_case(TestContext::tool_run, "--default-index"; "tool_run_default_index")]
+#[test_case(TestContext::tool_install, "--index"; "tool_install_index")]
+#[test_case(TestContext::tool_install, "--default-index"; "tool_install_default_index")]
+#[test_case(TestContext::tool_upgrade, "--index"; "tool_upgrade_index")]
+#[test_case(TestContext::tool_upgrade, "--default-index"; "tool_upgrade_default_index")]
+fn tool_index_by_name(
+    new_command: fn(&TestContext) -> Command,
+    argument: &str,
+) -> anyhow::Result<()> {
     let context = uv_test::test_context!("3.12");
     let configuration = context.temp_dir.child("uv.toml");
-    // `explicit` and `default` are supported together; use both to test overriding behaviour.
-    configuration.write_str(indoc::indoc! {r#"
-        [[index]]
-        name = "internal"
-        url = "https://example.invalid/simple"
-        explicit = true
-        default = true
-    "#})?;
+    configuration.write_str(EXPLICIT_DEFAULT_INDEX_CONFIG)?;
 
-    let tools: [fn(&TestContext) -> Command; 3] = [
-        TestContext::tool_run,
-        TestContext::tool_install,
-        TestContext::tool_upgrade,
-    ];
+    let show_settings = || {
+        let mut command = add_shared_args(new_command(&context));
+        command
+            .arg("--show-settings")
+            .arg("--config-file")
+            .arg(configuration.path())
+            .arg("--preview-features")
+            .arg("index-by-name");
+        command
+    };
 
-    for tool in tools {
-        let show_settings = || {
-            let mut command = add_shared_args(tool(&context));
-            command
-                .arg("--show-settings")
-                .arg("--config-file")
-                .arg(configuration.path())
-                .arg("--preview-features")
-                .arg("index-by-name");
-            command
-        };
-
-        for argument in ["--index", "--default-index"] {
-            let named = capture_uv_snapshot!(
-                context.filters(),
-                show_settings()
-                    .arg(argument)
-                    .arg("internal")
-                    .arg("iniconfig")
-            );
-            let explicit = capture_uv_snapshot!(
-                context.filters(),
-                show_settings()
-                    .arg(argument)
-                    .arg("internal=https://example.invalid/simple")
-                    .arg("iniconfig")
-            );
-
-            assert_eq!(named, explicit, "{argument}");
-        }
-    }
+    let named = capture_uv_snapshot!(
+        context.filters(),
+        show_settings()
+            .arg(argument)
+            .arg("internal")
+            .arg("iniconfig")
+    );
+    let explicit = capture_uv_snapshot!(
+        context.filters(),
+        show_settings()
+            .arg(argument)
+            .arg("internal=https://example.invalid/simple")
+            .arg("iniconfig")
+    );
+    assert_eq!(named, explicit);
 
     Ok(())
 }
 
 /// Named relative indexes remain relative to their configuration under `--directory`.
-#[test]
 #[cfg_attr(
     windows,
     ignore = "Configuration tests are not yet supported on Windows"
 )]
-fn index_by_name_with_directory() -> anyhow::Result<()> {
+#[test_case("--index"; "index")]
+#[test_case("--default-index"; "default_index")]
+fn index_by_name_with_directory(argument: &str) -> anyhow::Result<()> {
     let context = uv_test::test_context!("3.12").with_filter((
         r#"given: Some\(\s+"file://[^"]+/configuration/configured-index",\s+\)"#,
         "given: None",
@@ -3835,19 +3901,17 @@ fn index_by_name_with_directory() -> anyhow::Result<()> {
     })?;
     let configured_index = format!("internal={configured_index}");
 
-    for argument in ["--index", "--default-index"] {
-        let named = capture_uv_snapshot!(
-            context.filters(),
-            show_settings().arg(argument).arg("internal")
-        );
-        let explicit = capture_uv_snapshot!(
-            context.filters(),
-            show_settings().arg(argument).arg(&configured_index)
-        );
+    let named = capture_uv_snapshot!(
+        context.filters(),
+        show_settings().arg(argument).arg("internal")
+    );
+    let explicit = capture_uv_snapshot!(
+        context.filters(),
+        show_settings().arg(argument).arg(&configured_index)
+    );
 
-        // Resolving the configured name must preserve its original configuration directory.
-        assert_eq!(named, explicit, "{argument}");
-    }
+    // Resolving the configured name must preserve its original configuration directory.
+    assert_eq!(named, explicit);
 
     Ok(())
 }
@@ -4030,12 +4094,14 @@ fn preview_features() {
     +            CheckCommand,
     +            PackagedInit,
     +            CentralizedProjectEnvs,
+    +            VenvRedirectFiles,
     +            ToolInstallLocks,
     +            WorkspaceListScripts,
     +            IndexHashAlgorithm,
     +            LockfileFormatCheck,
     +            LockfileNormalization,
     +            LockWithoutMetadata,
+    +            RejectDynamicVersionExact,
     +            IndexByName,
     +            ArtifactHashFiltering,
     +            ContentAddressedCache,
@@ -4048,6 +4114,10 @@ fn preview_features() {
     +            BuildLazyImports,
     +            BuildDependencyHashes,
     +            WheelVariants,
+    +            Http2KeepAlive,
+    +            ProxyIndex,
+    +            PypiAttestations,
+    +            SysPathDiscovery,
     +        ],
          },
          python_preference: Managed,
@@ -4978,12 +5048,13 @@ fn system_certs_cli_aliases_override_env() {
     );
 }
 
-#[test]
 #[cfg_attr(
     windows,
     ignore = "Configuration tests are not yet supported on Windows"
 )]
-fn system_certs_env_overrides_native_tls() {
+#[test_case("1"; "enabled")]
+#[test_case("invalid"; "invalid")]
+fn system_certs_env_overrides_native_tls(native_tls: &str) {
     let context = uv_test::test_context_with_versions!(&[]);
     let mut command = add_shared_args(context.version());
     command
@@ -4992,15 +5063,13 @@ fn system_certs_env_overrides_native_tls() {
         .env_remove(EnvVars::UV_NATIVE_TLS);
     let baseline = capture_uv_snapshot!(context.filters(), &mut command);
 
-    for native_tls in ["1", "invalid"] {
-        assert_eq!(
-            baseline,
-            capture_uv_snapshot!(
-                context.filters(),
-                command.env(EnvVars::UV_NATIVE_TLS, native_tls)
-            )
-        );
-    }
+    assert_eq!(
+        baseline,
+        capture_uv_snapshot!(
+            context.filters(),
+            command.env(EnvVars::UV_NATIVE_TLS, native_tls)
+        )
+    );
 }
 
 #[test]

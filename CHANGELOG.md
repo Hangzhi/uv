@@ -1,7 +1,170 @@
 # Changelog
 
-<!-- prettier-ignore-start -->
+## 0.13.13
 
+Released on 2026-12-04.
+
+### Enhancements
+
+- Add the `wasm32-pyemscripten_2026_0` target triple ([astral-sh/uv#23504](https://github.com/astral-sh/uv/pull/23504))
+- Accept `wasm32-pyemscripten_2025_0` as an alias for the Pyodide 2025 target triple ([astral-sh/uv#23505](https://github.com/astral-sh/uv/pull/23505))
+- Show the correct inline-metadata hint when a PEP 723 script references an undeclared index ([astral-sh/uv#23484](https://github.com/astral-sh/uv/pull/23484))
+
+### Preview features
+
+- Allow `proxy-for` to select an upstream index by URL instead of requiring a named index ([astral-sh/uv#23449](https://github.com/astral-sh/uv/pull/23449))
+- Allow the default index to be a proxy while retaining upstream URLs in `uv.lock` ([astral-sh/uv#23490](https://github.com/astral-sh/uv/pull/23490))
+- Configure proxy indexes with environment variables, including `UV_PROXY_INDEX` ([astral-sh/uv#23463](https://github.com/astral-sh/uv/pull/23463))
+- Allow `uv tool upgrade` to merge equivalent `proxy-for` values expressed as index names or URLs ([astral-sh/uv#23450](https://github.com/astral-sh/uv/pull/23450))
+- Preserve required proxy authentication when `uv tool upgrade` merges saved and configured proxy settings ([astral-sh/uv#23486](https://github.com/astral-sh/uv/pull/23486))
+- Resolve relative paths in symlinked PEP 832 redirect files from the redirect file's physical directory ([astral-sh/uv#23538](https://github.com/astral-sh/uv/pull/23538))
+- Record the `lock-without-metadata` preview requirement when package metadata is omitted from `uv.lock` ([astral-sh/uv#23385](https://github.com/astral-sh/uv/pull/23385))
+- Require the `wheel-variants` preview only when a lockfile contains variant wheels ([astral-sh/uv#23383](https://github.com/astral-sh/uv/pull/23383))
+
+### Bug fixes
+
+- Prevent registries from requesting Sigstore signing credentials during trusted publishing ([astral-sh/uv#23419](https://github.com/astral-sh/uv/pull/23419))
+- Redact CloudFront and Google Cloud Storage signing credentials in logs and error messages ([astral-sh/uv#23518](https://github.com/astral-sh/uv/pull/23518))
+- Use the most specific matching index path to choose the HTTP authentication policy ([astral-sh/uv#23457](https://github.com/astral-sh/uv/pull/23457))
+- Re-resolve platform-specific dependencies when requested environments and an `exclude-newer` cutoff change together ([astral-sh/uv#23510](https://github.com/astral-sh/uv/pull/23510))
+- Preserve environment markers when repairing malformed requirement version specifiers ([astral-sh/uv#23454](https://github.com/astral-sh/uv/pull/23454))
+- Report invalid HTTP status codes directly instead of processing their response bodies as package files ([astral-sh/uv#23517](https://github.com/astral-sh/uv/pull/23517))
+- Detect tighter package cutoffs when validating locks with unchanged relative `exclude-newer-package` overrides ([astral-sh/uv#23512](https://github.com/astral-sh/uv/pull/23512))
+- Reuse lockfiles after removing a redundant absolute `exclude-newer-package` override ([astral-sh/uv#23515](https://github.com/astral-sh/uv/pull/23515))
+
+### Documentation
+
+- Correct table headers in generated `uv.toml` examples ([astral-sh/uv#23274](https://github.com/astral-sh/uv/pull/23274))
+
+## 0.13.12
+
+Released on 2026-12-01.
+
+### Python
+
+- Update the latest managed CPython 3.11 through 3.16 builds to include OpenSSL 3.5.10 ([astral-sh/uv#23494](https://github.com/astral-sh/uv/pull/23494))
+
+### Preview features
+
+- Warn when version-scoped overrides or exclusions target dynamic local packages, and reject them with `reject-dynamic-version-exact` enabled ([astral-sh/uv#23380](https://github.com/astral-sh/uv/pull/23380))
+
+### Documentation
+
+- Quote version specifiers in shell commands so shells pass them to uv instead of treating `>` as redirection ([astral-sh/uv#23479](https://github.com/astral-sh/uv/pull/23479))
+
+## 0.13.11
+
+Released on 2026-12-01.
+
+### Preview features
+
+- Require preview features recorded in `uv.lock` to be enabled before using its resolution, including with `--frozen` ([astral-sh/uv#23382](https://github.com/astral-sh/uv/pull/23382))
+- Allow `uv check` to select ty 1.x by default when no version is locked or requested ([astral-sh/uv#23482](https://github.com/astral-sh/uv/pull/23482))
+- Accept PEP 825 wheel variant dependency markers without applying variant-aware evaluation ([astral-sh/uv#23374](https://github.com/astral-sh/uv/pull/23374))
+
+### Bug fixes
+
+- Select credentials from the most specific matching URL path prefix ([astral-sh/uv#23456](https://github.com/astral-sh/uv/pull/23456))
+- Preserve full versions when normalizing wildcard requirements that omit the dot before `*` ([astral-sh/uv#23447](https://github.com/astral-sh/uv/pull/23447))
+- Use the owner execute bit to determine whether files extracted from tar archives are executable ([astral-sh/uv#23466](https://github.com/astral-sh/uv/pull/23466))
+- Preserve literal template placeholders in virtual environment paths and prompts when rendering activation scripts ([astral-sh/uv#23278](https://github.com/astral-sh/uv/pull/23278))
+
+### Other changes
+
+- Publish the hardened Python 3.15-based uv Docker image as `python3.15-dhi` ([astral-sh/uv#23407](https://github.com/astral-sh/uv/pull/23407))
+
+## 0.13.10
+
+Released on 2026-11-24.
+
+### Enhancements
+
+- Validate that dependency requirements in `uv.lock` match the locked package versions ([astral-sh/uv#23238](https://github.com/astral-sh/uv/pull/23238))
+- Explain why `uv.lock` needs to be updated when `--locked` rejects it ([astral-sh/uv#23251](https://github.com/astral-sh/uv/pull/23251))
+- Report dependencies whose package entries are missing from `uv.lock` ([astral-sh/uv#23304](https://github.com/astral-sh/uv/pull/23304))
+
+### Python
+
+- Update managed CPython 3.11.18, 3.12.16, 3.13.18, 3.14.10, 3.15.2, and 3.16.0a2 builds ([astral-sh/uv#23240](https://github.com/astral-sh/uv/pull/23240), [astral-sh/uv#23397](https://github.com/astral-sh/uv/pull/23397))
+- Update GraalPy 3.13.0 to build 25.6.5 ([astral-sh/uv#23397](https://github.com/astral-sh/uv/pull/23397))
+
+### Preview features
+
+- Use proxy indexes while keeping lockfiles portable to their upstream indexes through reversible artifact URLs ([astral-sh/uv#20790](https://github.com/astral-sh/uv/pull/20790), [astral-sh/uv#23276](https://github.com/astral-sh/uv/pull/23276))
+
+### Bug fixes
+
+- Reject wheels whose ZIP data descriptor and central directory disagree on the compressed size ([astral-sh/uv#23332](https://github.com/astral-sh/uv/pull/23332))
+- Refresh cached interpreter information when libc, the macOS version, or `pyvenv.cfg` changes ([astral-sh/uv#23214](https://github.com/astral-sh/uv/pull/23214), [astral-sh/uv#23215](https://github.com/astral-sh/uv/pull/23215), [astral-sh/uv#23216](https://github.com/astral-sh/uv/pull/23216))
+- Allow `uv sync --no-install-package` to skip packages without a compatible distribution ([astral-sh/uv#23338](https://github.com/astral-sh/uv/pull/23338))
+- Ignore unreachable wheels before requiring hashes for `uv.lock` ([astral-sh/uv#23312](https://github.com/astral-sh/uv/pull/23312))
+- Avoid reusing yanked pins with unsatisfiable markers in `uv pip compile --universal` ([astral-sh/uv#23394](https://github.com/astral-sh/uv/pull/23394))
+
+### Documentation
+
+- Cite Minato's original description of the ISOP algorithm ([astral-sh/uv#23303](https://github.com/astral-sh/uv/pull/23303))
+
+### Other changes
+
+- Update the bundled Mozilla root certificates via `webpki-root-certs` 1.0.12 ([astral-sh/uv#23302](https://github.com/astral-sh/uv/pull/23302))
+
+## 0.13.9
+
+Released on 2026-11-17.
+
+### Preview features
+
+- Support PEP 832 `.venv` redirect files for project environments ([#21822](https://github.com/astral-sh/uv/pull/21822))
+- Add the `http2-keep-alive` preview feature to close unresponsive HTTP/2 connections with active requests ([#23236](https://github.com/astral-sh/uv/pull/23236))
+
+### Performance
+
+- Reduce lockfile size and speed up reads by factoring repeated conditions in environment markers ([#23184](https://github.com/astral-sh/uv/pull/23184))
+
+### Bug fixes
+
+- Reject wheels advertised by an index under a different package name ([#23261](https://github.com/astral-sh/uv/pull/23261))
+- Fix `uv lock --locked` rejecting lockfiles with equivalent platform markers written in different forms ([#23185](https://github.com/astral-sh/uv/pull/23185))
+- Correctly quote environment marker values that contain apostrophes ([#23185](https://github.com/astral-sh/uv/pull/23185))
+- Report which musl interpreter failed to return a readable version ([#23213](https://github.com/astral-sh/uv/pull/23213))
+
+### Other changes
+
+- Raise the minimum supported Rust version to 1.98 ([#23263](https://github.com/astral-sh/uv/pull/23263))
+
+## 0.13.8
+
+Released on 2026-11-12.
+
+### Python
+
+- Add CPython 3.16.0a2 ([#23211](https://github.com/astral-sh/uv/pull/23211))
+- Update managed CPython 3.11, 3.12, 3.13, 3.14, and 3.15 builds to include pip 26.3, zlib 1.4, and Expat 2.10.0 ([#23211](https://github.com/astral-sh/uv/pull/23211))
+- Update GraalPy 3.13.0 to build 25.5.5 ([#23088](https://github.com/astral-sh/uv/pull/23088))
+
+### Preview features
+
+- Install wheel variants from local paths, direct URLs, and Git repositories in platform-specific resolutions ([#22720](https://github.com/astral-sh/uv/pull/22720), [#22722](https://github.com/astral-sh/uv/pull/22722), [#22724](https://github.com/astral-sh/uv/pull/22724))
+- Detect x86-64 microarchitecture levels and AArch64 architecture versions when selecting wheel variants ([#22832](https://github.com/astral-sh/uv/pull/22832), [#22949](https://github.com/astral-sh/uv/pull/22949))
+- Detect Google TPUs up when selecting wheel variants ([#23066](https://github.com/astral-sh/uv/pull/23066), [#23121](https://github.com/astral-sh/uv/pull/23121))
+- Fix CPU detection for wheel variants on macOS with GraalPy ([#23089](https://github.com/astral-sh/uv/pull/23089))
+- Report quarantined packages in `uv audit` when index URLs differ only in redacted query values ([#23129](https://github.com/astral-sh/uv/pull/23129))
+
+### Performance
+
+- Avoid duplicate environment builds when concurrent `uvx` or `uv run --with` invocations need the same environment ([#23123](https://github.com/astral-sh/uv/pull/23123))
+
+### Bug fixes
+
+- Restrict Unix plaintext credential files to owner-only permissions ([#23209](https://github.com/astral-sh/uv/pull/23209))
+- Honor per-index `exclude-newer-package` cutoffs during resolution ([#23122](https://github.com/astral-sh/uv/pull/23122))
+- Respect negative extra markers on constraints ([#23144](https://github.com/astral-sh/uv/pull/23144))
+- Resolve dependencies of recursive extras from a scoped override ([#23210](https://github.com/astral-sh/uv/pull/23210))
+- Fix `activate.bat` for Windows virtual environments whose paths contain apostrophes ([#23152](https://github.com/astral-sh/uv/pull/23152))
+
+### Documentation
+
+- Document the shell requirement for GitLab CI job images ([#23078](https://github.com/astral-sh/uv/pull/23078))
 
 ## 0.13.7
 
@@ -371,7 +534,3 @@ See [changelogs/0.2.x](./changelogs/0.2.x.md)
 ## 0.1.x
 
 See [changelogs/0.1.x](./changelogs/0.1.x.md)
-
-<!-- prettier-ignore-end -->
-
-

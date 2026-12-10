@@ -3964,7 +3964,7 @@ pub struct AddArgs {
     pub constraints: Vec<Maybe<RequirementsInput>>,
 
     /// Apply this marker to all added packages.
-    #[arg(long, short, value_parser = MarkerTree::from_str, value_hint = ValueHint::Other)]
+    #[arg(long, short, value_parser = MarkerTree::parse_environment, value_hint = ValueHint::Other)]
     pub marker: Option<MarkerTree>,
 
     /// Add the requirements to the development dependency group [env: UV_DEV=]
@@ -4968,9 +4968,9 @@ pub struct CheckArgs {
     /// Accepts either a version (e.g., `0.0.1`) which will be treated as an exact pin,
     /// a version specifier (e.g., `>=0.0.1`), or `latest` to use the latest available version.
     ///
-    /// By default, the exact version resolved in `uv.lock` will be used when `ty` is a project
-    /// dependency or a dependency in the project's `dev` group. Otherwise, a constrained version
-    /// range of ty will be used (e.g., `>=0.0,<0.1`).
+    /// By default, uv uses the exact version resolved in `uv.lock` when `ty` is a project
+    /// dependency or a dependency in the project's `dev` group. Otherwise, uv uses the latest
+    /// available version of ty that satisfies `>=0,<2`.
     #[arg(long, value_hint = ValueHint::Other)]
     pub ty_version: Option<String>,
 
@@ -5249,9 +5249,7 @@ pub enum ToolCommand {
     /// If a tool was installed with version constraints, they will be respected on upgrade — to
     /// upgrade a tool beyond the originally provided constraints, use `uv tool install` again.
     ///
-    /// If a tool was installed with specific settings, they will be respected on upgraded. For
-    /// example, if `--prereleases allow` was provided during installation, it will continue to be
-    /// respected in upgrades.
+    /// If you installed a tool with `--prerelease allow`, upgrades will also allow pre-releases.
     #[command(alias = "update")]
     Upgrade(ToolUpgradeArgs),
     /// List installed tools.
@@ -7078,7 +7076,7 @@ pub struct PackageBuildIsolationArgs {
     no_build_isolation_package: Vec<PackageName>,
 }
 
-#[derive(Args)]
+#[derive(Args, Default)]
 #[group(skip)]
 pub struct ReinstallArgs {
     /// Reinstall all packages, regardless of whether they're already installed. Implies
@@ -7105,7 +7103,7 @@ pub struct ReinstallArgs {
     reinstall_package: Vec<PackageName>,
 }
 
-#[derive(Args)]
+#[derive(Args, Default)]
 #[group(skip)]
 pub struct CompileBytecodeArgs {
     /// Compile Python files to bytecode after installation.
@@ -7726,36 +7724,25 @@ pub enum BuildBackendCommand {
 #[cfg(test)]
 mod tests {
     use clap::{CommandFactory, Parser};
+    use test_case::test_case;
 
     use super::{AuthCommand, Cli, Commands};
 
-    #[test]
-    fn auth_keyring_provider_hidden_from_help() {
+    #[test_case("login")]
+    #[test_case("logout")]
+    #[test_case("token")]
+    fn auth_keyring_provider_hidden_from_help(subcommand: &str) {
         let mut command = Cli::command();
         let auth = command
             .find_subcommand_mut("auth")
             .expect("auth subcommand should exist");
 
-        let login_help = auth
-            .find_subcommand_mut("login")
-            .expect("auth login subcommand should exist")
+        let help = auth
+            .find_subcommand_mut(subcommand)
+            .expect("auth subcommand should exist")
             .render_help()
             .to_string();
-        assert!(!login_help.contains("--keyring-provider"));
-
-        let logout_help = auth
-            .find_subcommand_mut("logout")
-            .expect("auth logout subcommand should exist")
-            .render_help()
-            .to_string();
-        assert!(!logout_help.contains("--keyring-provider"));
-
-        let token_help = auth
-            .find_subcommand_mut("token")
-            .expect("auth token subcommand should exist")
-            .render_help()
-            .to_string();
-        assert!(!token_help.contains("--keyring-provider"));
+        assert!(!help.contains("--keyring-provider"));
     }
 
     #[test]
